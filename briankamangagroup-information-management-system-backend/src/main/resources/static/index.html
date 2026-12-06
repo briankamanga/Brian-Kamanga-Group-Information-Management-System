@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Group Information System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Group Information System home">
+        <span class="brand-mark" id="brand-mark"><img id="brand-logo" alt=""><span id="brand-fallback">B</span></span>
+        <span class="brand-copy"><strong>BK Group</strong><small>INFORMATION SYSTEM</small></span>
+      </a>
+
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="primary-nav" aria-label="Main navigation">
+        <button class="nav-link active" id="nav-overview" type="button">
+          <span class="nav-icon" aria-hidden="true">⌂</span> Overview
+        </button>
+        <div class="nav-section-heading">
+          <span>DATABASE TABLES</span><span id="table-count" class="count-pill">0</span>
+        </div>
+        <div id="table-navigation" class="table-navigation">
+          <p class="nav-empty">Tables appear here when enabled.</p>
+        </div>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="connection-card">
+          <span class="connection-dot"></span>
+          <div><strong>Database</strong><small id="connection-label">Connecting…</small></div>
+          <span class="connection-lock" aria-label="Database connection status">⌑</span>
+        </div>
+        <button class="nav-link manage-hidden-link" id="manage-hidden-open" type="button">
+          <span class="nav-icon" aria-hidden="true">◉</span><span>Manage hidden items</span>
+        </button>
+        <button class="nav-link customize-link" id="open-designer" type="button">
+          <span class="nav-icon" aria-hidden="true">✳</span> Customize workspace
+        </button>
+        <div class="sidebar-user">
+          <span class="user-avatar">BK</span>
+          <span><strong>Workspace user</strong><small>Database manager</small></span>
+          <span class="user-menu" aria-hidden="true">•••</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>Workspace</span><span class="crumb-separator">/</span><strong id="breadcrumb-current">Overview</strong></div>
+        <div class="topbar-actions">
+          <span class="secure-label"><span aria-hidden="true">◈</span> Connected database</span>
+          <button class="icon-button" id="top-customize" type="button" aria-label="Customize appearance" title="Customize appearance">⚙</button>
+          <span class="top-avatar">BK</span>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <section id="overview-view">
+          <div class="welcome-row">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span> YOUR DATA, IN ONE PLACE</p>
+              <h1>Good to see you<span class="heading-period">.</span></h1>
+              <p class="welcome-copy">A clear view of your connected data and the work happening across your tables.</p>
+            </div>
+            <button class="button button-outline" id="overview-designer" type="button"><span aria-hidden="true">✳</span> Personalize</button>
+          </div>
+
+          <div class="hero-panel">
+            <div class="hero-content">
+              <span class="hero-kicker"><span class="hero-kicker-dot"></span> DATABASE WORKSPACE</span>
+              <h2>Your information,<br>beautifully organized.</h2>
+              <p>Browse, manage, and shape the data that keeps your organization moving.</p>
+              <button class="button button-light" id="browse-tables" type="button">Explore your tables <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="hero-decoration" aria-hidden="true"><span class="hero-orbit orbit-one"></span><span class="hero-orbit orbit-two"></span><span class="hero-orbit orbit-three"></span><span class="hero-spark">✳</span></div>
+          </div>
+
+          <div class="section-heading">
+            <div><h2>Workspace overview</h2><p>A quick pulse on your connected database.</p></div>
+            <span class="updated-label"><span aria-hidden="true">◷</span> Live connection</span>
+          </div>
+          <div class="stat-grid">
+            <article class="stat-card"><div class="stat-card-top"><span class="stat-icon violet">▤</span><span class="stat-caption">AVAILABLE</span></div><strong id="stat-tables">—</strong><span class="stat-description">Enabled tables</span><div class="stat-decoration violet-decoration"></div></article>
+            <article class="stat-card"><div class="stat-card-top"><span class="stat-icon mint">◫</span><span class="stat-caption">IN VIEW</span></div><strong id="stat-records">—</strong><span class="stat-description">Records in current view</span><div class="stat-decoration mint-decoration"></div></article>
+            <article class="stat-card"><div class="stat-card-top"><span class="stat-icon amber">⌘</span><span class="stat-caption">DATABASE</span></div><strong id="stat-status">Connecting</strong><span class="stat-description">Connection status</span><div class="stat-decoration amber-decoration"></div></article>
+          </div>
+
+          <div class="section-heading table-section-heading">
+            <div><h2>Your tables</h2><p>Choose a table to browse or manage its records.</p></div>
+            <button class="text-button" id="view-all-tables" type="button">View all <span aria-hidden="true">→</span></button>
+          </div>
+          <div id="table-cards" class="table-card-grid">
+            <div class="empty-card"><span class="empty-icon">▤</span><strong>Getting your workspace ready</strong><p>Available database tables will show here as soon as the connection is configured.</p></div>
+          </div>
+        </section>
+
+        <section id="table-view" class="hidden">
+          <div class="table-page-heading">
+            <div>
+              <p class="eyebrow"><span class="eyebrow-line"></span> DATABASE TABLE</p>
+              <h1 id="table-title">Table</h1>
+              <p class="welcome-copy" id="table-description">Browse and manage this table's records.</p>
+            </div>
+            <button class="button button-primary" id="create-record" type="button"><span aria-hidden="true">＋</span> Add record</button>
+          </div>
+
+          <div class="table-summary-bar">
+            <div class="table-summary-left"><span class="table-summary-icon">▤</span><div><strong id="summary-table-name">Table</strong><small id="summary-table-meta">0 records</small></div></div>
+            <div class="table-summary-right"><span class="schema-badge" id="schema-label">Schema</span><span class="writable-badge" id="writable-label">Editable</span></div>
+          </div>
+
+          <div class="records-panel">
+            <div class="records-toolbar">
+              <div><h2>Records</h2><p id="records-subtitle">A live view of your data.</p></div>
+              <div class="records-tools">
+                <label class="search-box"><span aria-hidden="true">⌕</span><input id="record-search" type="search" placeholder="Search records…" autocomplete="off"></label>
+                <button class="icon-button refresh-button" id="refresh-records" type="button" aria-label="Refresh records" title="Refresh">↻</button>
+              </div>
+            </div>
+            <div id="table-alert" class="inline-alert hidden" role="status"></div>
+            <div class="table-scroll" id="table-scroll">
+              <table class="data-table">
+                <thead id="record-head"></thead>
+                <tbody id="record-body"></tbody>
+              </table>
+            </div>
+            <div id="table-empty" class="table-empty hidden"><span class="empty-icon">⌕</span><strong>No records found</strong><p>Try another search, or add a new record to this table.</p></div>
+            <div class="table-footer">
+              <span id="page-status">Showing 0 records</span>
+              <div class="pagination-controls"><span id="page-number">Page 1</span><button class="page-button" id="previous-page" type="button" aria-label="Previous page">‹</button><button class="page-button" id="next-page" type="button" aria-label="Next page">›</button></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="configuration-view" class="hidden">
+          <div class="configuration-card">
+            <span class="configuration-icon">⌘</span>
+            <p class="eyebrow"><span class="eyebrow-line"></span> ONE MORE STEP</p>
+            <h1>Connect your workspace.</h1>
+            <p class="welcome-copy">The explorer is ready. Set your database connection and enable the tables you want to manage, then refresh this page.</p>
+            <div class="configuration-steps">
+              <div><span>01</span><p>Set <code>DATABASE_URL</code>, <code>DATABASE_USERNAME</code>, and <code>DATABASE_PASSWORD</code>.</p></div>
+              <div><span>02</span><p>Allow specific tables with <code>CRUD_ALLOWED_TABLES=dbo.Employee,dbo.Department</code>.</p></div>
+              <div><span>03</span><p>Keep this app behind your trusted network or authentication boundary.</p></div>
+            </div>
+            <button class="button button-primary" id="retry-connection" type="button">Check connection <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
+      </div>
+      <footer class="page-footer"><span>BK GROUP <span class="footer-dot">•</span> INFORMATION MANAGEMENT</span><span>Thoughtful tools for better work.</span></footer>
+    </main>
+  </div>
+
+  <dialog id="record-dialog" class="app-dialog">
+    <form id="record-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> RECORD DETAILS</p><h2 id="record-dialog-title">Add record</h2></div><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></div>
+      <p class="dialog-description" id="record-dialog-description">Fill in the details below.</p>
+      <div id="record-fields" class="form-fields"></div>
+      <div id="form-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close-dialog>Cancel</button><button class="button button-primary" id="save-record" type="submit">Save record</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="designer-dialog" class="app-dialog designer-dialog">
+    <form id="designer-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> MAKE IT YOURS</p><h2>Workspace style</h2></div><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></div>
+      <p class="dialog-description">Tune the look and feel. Your choices are saved in this browser.</p>
+      <div class="designer-section"><h3>Color palette</h3><div class="color-controls">
+        <label class="color-control"><span>Accent</span><input id="accent-color" type="color" value="#6457dc"></label>
+        <label class="color-control"><span>Page background</span><input id="background-color" type="color" value="#f5f7fb"></label>
+        <label class="color-control"><span>Card surface</span><input id="surface-color" type="color" value="#ffffff"></label>
+      </div></div>
+      <div class="designer-section"><h3>Workspace feel</h3><label class="select-control"><span>Content density</span><select id="density-select"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label></div>
+      <div class="designer-section"><h3>Personal touches</h3>
+        <label class="text-control"><span>Background image URL <small>Optional · HTTPS only</small></span><input id="image-url" type="url" placeholder="https://example.com/image.jpg"></label>
+        <label class="text-control"><span>Logo image URL <small>Optional · HTTPS only</small></span><input id="logo-url" type="url" placeholder="https://example.com/logo.png"></label>
+      </div>
+      <div id="designer-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-quiet" id="reset-style" type="button">Reset to default</button><button class="button button-primary" type="submit">Save appearance</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" class="app-dialog">
+    <form id="rename-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> EXPLORER LABEL</p><h2 id="rename-title">Rename</h2></div><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></div>
+      <p class="dialog-description" id="rename-description">This only changes the name shown in this explorer.</p>
+      <label class="text-control"><span>Display name</span><input id="rename-value" type="text" maxlength="80" required autocomplete="off"></label>
+      <div id="rename-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Save name</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="hidden-items-dialog" class="app-dialog">
+    <div class="hidden-items-content">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> EXPLORER ORGANIZATION</p><h2>Hidden items</h2></div><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></div>
+      <p class="dialog-description">Restore groups or tables removed from this explorer. Your database objects and records are unchanged.</p>
+      <div id="hidden-items-list" class="hidden-items-list"></div>
+      <div class="dialog-actions"><button class="button button-primary" type="button" data-close-dialog>Done</button></div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
