@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users &amp; roles · BK Group</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <header class="admin-topbar">
+    <a class="brand admin-brand" href="/"><span class="brand-mark"><span>B</span></span><span class="brand-copy"><strong>BK Group</strong><small>INFORMATION SYSTEM</small></span></a>
+    <div class="admin-top-actions"><span id="admin-current-user">Signed in</span><button class="button button-outline" id="admin-change-password" type="button">Change password</button><button class="button button-quiet" id="admin-logout" type="button">Sign out</button></div>
+  </header>
+  <main class="admin-main">
+    <section class="admin-heading">
+      <div><p class="eyebrow"><span class="eyebrow-line"></span> ACCESS CONTROL</p><h1>Users &amp; roles</h1><p class="welcome-copy">Create accounts, assign roles, and manage the permissions available in this workspace.</p></div>
+      <a class="button button-outline" href="/">← Back to workspace</a>
+    </section>
+    <div id="admin-alert" class="inline-alert hidden" role="alert"></div>
+    <section id="admin-denied" class="configuration-card hidden"><span class="configuration-icon">⌑</span><h2>Access restricted</h2><p class="welcome-copy">Your account does not have permission to manage users or roles.</p></section>
+    <section id="admin-content" class="admin-panel hidden">
+      <div class="admin-tabs" role="tablist">
+        <button id="users-tab" class="admin-tab active" type="button" role="tab">Users</button>
+        <button id="roles-tab" class="admin-tab" type="button" role="tab">Roles &amp; permissions</button>
+      </div>
+      <section id="users-panel" class="admin-section">
+        <div class="admin-section-heading"><div><h2>Workspace users</h2><p>Passwords are stored as salted hashes and never displayed.</p></div><button id="add-user" class="button button-primary hidden" type="button">＋ Add user</button></div>
+        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>USERNAME</th><th>ROLES</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody id="users-body"></tbody></table></div>
+        <div id="users-empty" class="admin-empty hidden">No application users found.</div>
+      </section>
+      <section id="roles-panel" class="admin-section hidden">
+        <div class="admin-section-heading"><div><h2>Roles &amp; permissions</h2><p>Permission changes apply on the next API request; reload to refresh visible controls.</p></div><button id="add-role" class="button button-primary hidden" type="button">＋ Add role</button></div>
+        <div class="admin-table-scroll"><table class="admin-table"><thead><tr><th>ROLE</th><th>DESCRIPTION</th><th>PERMISSIONS</th><th>ACTIONS</th></tr></thead><tbody id="roles-body"></tbody></table></div>
+        <div id="roles-empty" class="admin-empty hidden">No roles found.</div>
+      </section>
+    </section>
+  </main>
+  <div id="admin-toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="user-dialog" class="app-dialog">
+    <form id="user-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> ACCOUNT</p><h2 id="user-dialog-title">Add user</h2></div><button class="dialog-close" type="button" data-close>×</button></div>
+      <p class="dialog-description" id="user-dialog-description">Create a new workspace account and assign roles.</p>
+      <label class="text-control"><span>Username</span><input id="user-username" type="text" required minlength="3" maxlength="100" autocomplete="off"></label>
+      <label id="initial-password-field" class="text-control"><span>Initial password <small>At least 12 characters</small></span><input id="user-password" type="password" minlength="12" autocomplete="new-password"></label>
+      <label id="user-enabled-field" class="admin-check"><input id="user-enabled" type="checkbox" checked><span>Account enabled</span></label>
+      <div class="permission-heading"><strong>Assigned roles</strong><small>Select the access this user needs.</small></div>
+      <div id="user-role-options" class="check-list"></div>
+      <div id="user-form-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close>Cancel</button><button class="button button-primary" type="submit">Save user</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="role-dialog" class="app-dialog admin-role-dialog">
+    <form id="role-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> PERMISSIONS</p><h2 id="role-dialog-title">Add role</h2></div><button class="dialog-close" type="button" data-close>×</button></div>
+      <p class="dialog-description">Choose only the permissions this role needs. The built-in superuser role is protected; changes apply on the next API request.</p>
+      <label class="text-control"><span>Role name <small>lowercase letters, numbers, underscores</small></span><input id="role-name" type="text" required minlength="3" maxlength="50" pattern="[a-z][a-z0-9_]{2,49}"></label>
+      <label class="text-control"><span>Description</span><input id="role-description" type="text" maxlength="255"></label>
+      <div class="permission-heading"><strong>Permissions</strong><small>Changes take effect on the next API request.</small></div>
+      <div id="permission-options" class="check-list permission-list"></div>
+      <div id="role-form-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close>Cancel</button><button class="button button-primary" type="submit">Save role</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="reset-dialog" class="app-dialog">
+    <form id="reset-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> PASSWORD RESET</p><h2>Set a new password</h2></div><button class="dialog-close" type="button" data-close>×</button></div>
+      <p class="dialog-description" id="reset-description">Set a temporary password for this account; share it securely.</p>
+      <label class="text-control"><span>New password <small>At least 12 characters</small></span><input id="reset-password" type="password" required minlength="12" autocomplete="new-password"></label>
+      <div id="reset-form-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close>Cancel</button><button class="button button-primary" type="submit">Reset password</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="admin-password-dialog" class="app-dialog">
+    <form id="admin-password-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> ACCOUNT SECURITY</p><h2>Change your password</h2></div><button class="dialog-close" type="button" data-close>×</button></div>
+      <label class="text-control"><span>Current password</span><input id="admin-current-password" type="password" required autocomplete="current-password"></label>
+      <label class="text-control"><span>New password</span><input id="admin-new-password" type="password" required minlength="12" autocomplete="new-password"></label>
+      <label class="text-control"><span>Confirm new password</span><input id="admin-confirm-password" type="password" required minlength="12" autocomplete="new-password"></label>
+      <div id="admin-password-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close>Cancel</button><button class="button button-primary" type="submit">Update password</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="logout-confirm-dialog" class="app-dialog logout-dialog" aria-labelledby="logout-confirm-title" aria-describedby="logout-confirm-message">
+    <form class="logout-confirm-content" method="dialog">
+      <button class="dialog-close logout-dialog-close" type="submit" value="cancel" aria-label="Close sign-out confirmation">×</button>
+      <span class="logout-dialog-icon" aria-hidden="true">↪</span>
+      <p class="eyebrow">SECURE SESSION</p>
+      <h2 id="logout-confirm-title">Sign out of your account?</h2>
+      <p class="logout-dialog-message" id="logout-confirm-message">Are you sure you want to sign out? You can sign in again whenever you’re ready.</p>
+      <div class="dialog-actions logout-dialog-actions">
+        <button class="button button-outline" type="submit" value="cancel" autofocus>Stay signed in</button>
+        <button class="button button-danger" type="submit" value="sign-out">Sign out</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

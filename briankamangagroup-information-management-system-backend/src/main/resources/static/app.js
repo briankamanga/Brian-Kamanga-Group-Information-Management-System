@@ -7,8 +7,12 @@ const state = {
   records: [],
   mode: "create",
   editingRecord: null,
+  showAllGroups: false,
   showAllTables: false,
+  selectedSchema: null,
+  recordCountRequestId: 0,
   renameTarget: null,
+  currentUser: null,
   preferences: {
     groupLabels: {},
     tableLabels: {},
@@ -36,11 +40,30 @@ const tableView = byId("table-view");
 const configurationView = byId("configuration-view");
 const recordDialog = byId("record-dialog");
 const designerDialog = byId("designer-dialog");
+const passwordDialog = byId("password-dialog");
+const logoutDialog = byId("logout-confirm-dialog");
+
+function confirmSignOut() {
+  return new Promise((resolve) => {
+    logoutDialog.addEventListener("close", () => {
+      resolve(logoutDialog.returnValue === "sign-out");
+    }, { once: true });
+    logoutDialog.returnValue = "";
+    logoutDialog.showModal();
+  });
+}
 
 function safeText(value) {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
+}
+
+function updateGreeting() {
+  if (!state.currentUser) return;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  byId("greeting-text").textContent = `${greeting}, ${state.currentUser.username}`;
 }
 
 function escapeHtml(value) {
@@ -58,9 +81,15 @@ function showToast(message) {
 }
 
 async function request(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { "Content-Type": "application/json", ...options.headers };
+  if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers["X-XSRF-TOKEN"]) {
+    headers["X-XSRF-TOKEN"] = await getCsrfToken();
+  }
   const response = await fetch(path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...options.headers }
+    method,
+    headers
   });
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
@@ -71,10 +100,21 @@ async function request(path, options = {}) {
       const text = await response.text().catch(() => "");
       if (text && !/<(?:!doctype|html)\b/i.test(text)) message = text;
     }
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204 || response.status === 201) return null;
   return response.json();
+}
+
+async function getCsrfToken() {
+  const cookie = document.cookie.split("; ").find((item) => item.startsWith("XSRF-TOKEN="));
+  if (cookie) return decodeURIComponent(cookie.slice("XSRF-TOKEN=".length));
+  const response = await fetch("/api/auth/csrf");
+  if (!response.ok) throw new Error("Could not start a secure session");
+  const body = await response.json();
+  return body.token;
 }
 
 function tableLabel(table) {
@@ -84,6 +124,14 @@ function tableLabel(table) {
 
 function schemaGroupKey(table) {
   return table.schema ? `schema:${table.schema}` : "schema:default";
+}
+
+function schemaColorClass(key) {
+  let hash = 0;
+  for (const character of key) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+  return `schema-tone-${hash % 6}`;
 }
 
 function schemaGroupLabel(table) {
@@ -144,7 +192,7 @@ function setActiveNavigation(tableId) {
   document.querySelectorAll(".table-nav-link").forEach((button) => {
     button.classList.toggle("active", button.dataset.tableId === tableId);
   });
-  byId("nav-overview").classList.toggle("active", !tableId);
+  byId("nav-overview").classList.toggle("active", !tableId && !state.selectedSchema);
 }
 
 function renderNavigation() {
@@ -176,7 +224,8 @@ function renderNavigation() {
 
   for (const [key, tables] of shownGroups) {
     const group = document.createElement("section");
-    group.className = "schema-group";
+    group.className = `schema-group ${schemaColorClass(key)}`;
+    group.classList.toggle("selected", state.selectedSchema === key);
     const header = document.createElement("div");
     header.className = "schema-group-header";
     const expanded = state.preferences.expandedSchemas.includes(key);
@@ -205,7 +254,7 @@ function renderNavigation() {
         ? expandedGroups.filter((groupId) => groupId !== key)
         : [...expandedGroups, key];
       saveExplorerPreferences();
-      renderNavigation();
+      showSchemaGroup(key);
     });
 
     const actions = makeActionMenu(schemaGroupLabel(tables[0]), [
@@ -231,6 +280,7 @@ function renderNavigation() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "table-nav-link";
+      button.classList.add(schemaColorClass(key));
       button.dataset.tableId = table.id;
       const tableIcon = document.createElement("span");
       tableIcon.className = "table-nav-icon";
@@ -260,7 +310,10 @@ function hideGroup(key, label) {
   saveExplorerPreferences();
   renderNavigation();
   renderTableCards();
-  if (state.table && schemaGroupKey(state.table) === key) showOverview();
+  if ((state.table && schemaGroupKey(state.table) === key) || state.selectedSchema === key) {
+    state.selectedSchema = null;
+    showOverview();
+  }
   showToast("Schema group removed from this explorer");
 }
 
@@ -393,7 +446,27 @@ function renderTableCards() {
     container.append(empty);
     return;
   }
-  const availableTables = visibleTables();
+  const allVisibleTables = visibleTables();
+  const availableTables = state.selectedSchema
+    ? allVisibleTables.filter((table) => schemaGroupKey(table) === state.selectedSchema)
+    : allVisibleTables;
+  const groupedTables = new Map();
+  for (const table of availableTables) {
+    const key = schemaGroupKey(table);
+    if (!groupedTables.has(key)) groupedTables.set(key, []);
+    groupedTables.get(key).push(table);
+  }
+  const showingGroups = !state.selectedSchema;
+  const selectedTable = state.selectedSchema
+    ? state.tables.find((table) => schemaGroupKey(table) === state.selectedSchema)
+    : null;
+  const heading = byId("table-list-heading");
+  const description = byId("table-list-description");
+  heading.textContent = showingGroups ? "Your schema groups" : schemaGroupLabel(selectedTable);
+  description.textContent = showingGroups
+    ? `${groupedTables.size} ${groupedTables.size === 1 ? "group" : "groups"} · Choose a schema to see its tables.`
+    : `${availableTables.length} ${availableTables.length === 1 ? "table" : "tables"} in this schema.`;
+  byId("show-all-groups").classList.toggle("hidden", !state.selectedSchema);
   if (!availableTables.length) {
     const empty = document.createElement("div");
     empty.className = "empty-card";
@@ -408,10 +481,24 @@ function renderTableCards() {
     byId("view-all-tables").classList.add("hidden");
     return;
   }
+  if (showingGroups) {
+    const groups = [...groupedTables.entries()];
+    for (const [key, tables] of groups.slice(0, state.showAllGroups ? groups.length : 6)) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `table-card ${schemaColorClass(key)}`;
+      card.innerHTML = `<div class="table-card-top"><span class="table-card-icon">▱</span><span class="table-card-arrow" aria-hidden="true">→</span></div><h3>${escapeHtml(schemaGroupLabel(tables[0]))}</h3><p>${tables.length} ${tables.length === 1 ? "table" : "tables"} · Database schema</p>`;
+      card.addEventListener("click", () => showSchemaGroup(key));
+      container.append(card);
+    }
+    byId("view-all-tables").classList.toggle("hidden", groups.length <= 6);
+    byId("view-all-tables").textContent = state.showAllGroups ? "Show fewer ↑" : "View all groups →";
+    return;
+  }
   for (const table of availableTables.slice(0, state.showAllTables ? availableTables.length : 6)) {
     const card = document.createElement("button");
     card.type = "button";
-    card.className = "table-card";
+    card.className = `table-card ${schemaColorClass(schemaGroupKey(table))}`;
     card.innerHTML = `<div class="table-card-top"><span class="table-card-icon">▤</span><span class="table-card-arrow" aria-hidden="true">↗</span></div><h3>${escapeHtml(tableLabel(table))}</h3><p>${table.columns.length} fields · ${table.writable ? "Editable" : "Read only"}</p>`;
     card.addEventListener("click", () => openTable(table));
     container.append(card);
@@ -420,17 +507,64 @@ function renderTableCards() {
   byId("view-all-tables").textContent = state.showAllTables ? "Show fewer ↑" : "View all →";
 }
 
+async function updateOverviewRecordCount(tables) {
+  const requestId = ++state.recordCountRequestId;
+  const metric = byId("stat-records");
+  metric.textContent = "…";
+  metric.removeAttribute("title");
+  let total = 0;
+  try {
+    for (let index = 0; index < tables.length; index += 4) {
+      const batch = tables.slice(index, index + 4);
+      const counts = await Promise.all(batch.map(async (table) => {
+        const params = new URLSearchParams({ table: table.id, page: "0", size: "1" });
+        const result = await request(`/api/database/records?${params}`);
+        return result.totalElements;
+      }));
+      total += counts.reduce((sum, count) => sum + count, 0);
+    }
+    if (requestId === state.recordCountRequestId) metric.textContent = total.toLocaleString();
+  } catch (error) {
+    if (requestId === state.recordCountRequestId) {
+      metric.textContent = "Unavailable";
+      metric.title = error.message;
+      showToast(`Could not count records in this view: ${error.message}`);
+    }
+  }
+}
+
 function showOverview() {
   state.table = null;
+  state.selectedSchema = null;
+  state.showAllGroups = false;
   overviewView.classList.remove("hidden");
   tableView.classList.add("hidden");
   configurationView.classList.add("hidden");
-  byId("breadcrumb-current").textContent = "Overview";
   byId("stat-tables").textContent = String(visibleTables().length);
   byId("stat-records").textContent = "—";
   byId("stat-status").textContent = "Connected";
   byId("stat-status").classList.add("status-online");
+  byId("breadcrumb-current").textContent = "Overview";
+  renderTableCards();
+  renderNavigation();
   setActiveNavigation(null);
+  updateOverviewRecordCount(visibleTables());
+}
+
+function showSchemaGroup(key) {
+  state.selectedSchema = key;
+  state.showAllGroups = false;
+  state.showAllTables = false;
+  state.table = null;
+  overviewView.classList.remove("hidden");
+  tableView.classList.add("hidden");
+  configurationView.classList.add("hidden");
+  const table = state.tables.find((candidate) => schemaGroupKey(candidate) === key);
+  byId("breadcrumb-current").textContent = schemaGroupLabel(table);
+  renderNavigation();
+  renderTableCards();
+  byId("stat-tables").textContent = String(visibleTables().length);
+  updateOverviewRecordCount(visibleTables().filter((candidate) => schemaGroupKey(candidate) === key));
 }
 
 async function loadTables() {
@@ -465,6 +599,7 @@ async function loadTables() {
 }
 
 function openTable(table) {
+  state.recordCountRequestId++;
   state.table = table;
   state.page = 0;
   state.records = [];
@@ -524,7 +659,7 @@ function renderRecords() {
     heading.textContent = column.name;
     headRow.append(heading);
   }
-  if (table.writable) {
+  if (table.writable || table.activationSupported) {
     const actions = document.createElement("th");
     actions.textContent = "ACTIONS";
     headRow.append(actions);
@@ -542,21 +677,33 @@ function renderRecords() {
       cell.title = value;
       row.append(cell);
     }
-    if (table.writable) {
+    if (table.writable || table.activationSupported) {
       const actionsCell = document.createElement("td");
       const actions = document.createElement("div");
       actions.className = "row-actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "row-action";
-      edit.textContent = "Edit";
-      edit.addEventListener("click", () => openRecordDialog("edit", record));
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "row-action delete";
-      remove.textContent = "Delete";
-      remove.addEventListener("click", () => deleteRecord(record));
-      actions.append(edit, remove);
+      if (table.writable) {
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "row-action";
+        edit.textContent = "Edit";
+        edit.addEventListener("click", () => openRecordDialog("edit", record));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "row-action delete";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", () => deleteRecord(record));
+        actions.append(edit, remove);
+      }
+      if (table.activationSupported) {
+        const activeValue = valueFor(record, "is_active");
+        const isActive = activeValue === true || activeValue === 1 || activeValue === "1";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = `row-action ${isActive ? "delete" : ""}`;
+        toggle.textContent = isActive ? "Deactivate" : "Activate";
+        toggle.addEventListener("click", () => toggleRecordActive(record, !isActive));
+        actions.append(toggle);
+      }
       actionsCell.append(actions);
       row.append(actionsCell);
     }
@@ -573,6 +720,22 @@ function renderRecords() {
   byId("previous-page").disabled = state.page === 0;
   byId("next-page").disabled = (state.page + 1) * state.size >= state.total;
   byId("stat-records").textContent = state.total.toLocaleString();
+}
+
+async function toggleRecordActive(record, active) {
+  const action = active ? "activate" : "deactivate";
+  if (!active && !window.confirm(`Deactivate this ${tableLabel(state.table)} record?`)) return;
+  const params = new URLSearchParams({ table: state.table.id });
+  try {
+    await request(`/api/database/records/activation?${params}`, {
+      method: "PATCH",
+      body: JSON.stringify({ key: recordKey(record), active })
+    });
+    showToast(`Record ${active ? "activated" : "deactivated"}`);
+    await loadRecords();
+  } catch (error) {
+    showToast(`Could not ${action} record: ${error.message}`);
+  }
 }
 
 function fieldInput(column, value, mode) {
@@ -621,6 +784,13 @@ function fieldInput(column, value, mode) {
   return label;
 }
 
+function isManagedRecordField(columnName) {
+  return new Set([
+    "created_by", "created_date", "modified_by", "modified_date",
+    "deactivated_by", "deactivated_date", "is_active"
+  ]).has(columnName.toLowerCase());
+}
+
 function appendNullToggle(label, input, column) {
   if (!column.nullable) return;
   const toggleLabel = document.createElement("span");
@@ -647,7 +817,7 @@ function openRecordDialog(mode, record = null) {
   const fields = byId("record-fields");
   fields.replaceChildren();
   for (const column of state.table.columns) {
-    if (column.generated || (isEdit && column.primaryKey)) continue;
+    if (column.generated || isManagedRecordField(column.name) || (isEdit && column.primaryKey)) continue;
     fields.append(fieldInput(column, isEdit ? valueFor(record, column.name) : null, mode));
   }
   if (isEdit && state.table.primaryKeys.length) {
@@ -722,6 +892,54 @@ async function deleteRecord(record) {
   }
 }
 
+async function changePassword(event) {
+  event.preventDefault();
+  const newPassword = byId("new-password").value;
+  const error = byId("password-error");
+  if (newPassword !== byId("confirm-password").value) {
+    error.textContent = "The new passwords do not match.";
+    error.classList.remove("hidden");
+    return;
+  }
+  try {
+    await request("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({
+        currentPassword: byId("current-password").value,
+        newPassword
+      })
+    });
+    passwordDialog.close();
+    byId("password-form").reset();
+    showToast("Password updated successfully");
+  } catch (requestError) {
+    error.textContent = requestError.message;
+    error.classList.remove("hidden");
+  }
+}
+
+async function bootstrapWorkspace() {
+  try {
+    state.currentUser = await request("/api/auth/me");
+    byId("current-user-label").textContent = state.currentUser.username;
+    updateGreeting();
+    window.setInterval(updateGreeting, 60_000);
+    document.querySelector(".user-avatar").textContent =
+      state.currentUser.username.slice(0, 2).toUpperCase();
+    const permissions = new Set(state.currentUser.permissions);
+    byId("manage-accounts-link").classList.toggle(
+      "hidden",
+      !permissions.has("users:read") && !permissions.has("roles:read"));
+    await loadTables();
+  } catch (error) {
+    if (error.status === 401) {
+      window.location.replace("/login.html");
+      return;
+    }
+    showToast(`Could not load your account: ${error.message}`);
+  }
+}
+
 function validImageUrl(value) {
   if (!value) return "";
   try {
@@ -784,14 +1002,20 @@ function openDesigner() {
 
 function setupEvents() {
   byId("nav-overview").addEventListener("click", showOverview);
+  byId("show-all-groups").addEventListener("click", () => {
+    state.selectedSchema = null;
+    state.showAllTables = false;
+    showOverview();
+  });
   [byId("open-designer"), byId("top-customize"), byId("overview-designer")].forEach((button) => button.addEventListener("click", openDesigner));
   byId("browse-tables").addEventListener("click", () => {
     const firstTable = visibleTables()[0];
-    if (firstTable) openTable(firstTable);
+    if (firstTable) showSchemaGroup(schemaGroupKey(firstTable));
     else showToast("Enable tables with CRUD_ALLOWED_TABLES to get started");
   });
   byId("view-all-tables").addEventListener("click", () => {
-    state.showAllTables = !state.showAllTables;
+    if (state.selectedSchema) state.showAllTables = !state.showAllTables;
+    else state.showAllGroups = !state.showAllGroups;
     renderTableCards();
   });
   byId("create-record").addEventListener("click", () => openRecordDialog("create"));
@@ -806,6 +1030,20 @@ function setupEvents() {
   });
   byId("retry-connection").addEventListener("click", loadTables);
   byId("manage-hidden-open").addEventListener("click", openHiddenItems);
+  byId("change-password-open").addEventListener("click", () => {
+    byId("password-error").classList.add("hidden");
+    passwordDialog.showModal();
+  });
+  byId("password-form").addEventListener("submit", changePassword);
+  byId("logout-button").addEventListener("click", async () => {
+    if (!await confirmSignOut()) return;
+    try {
+      await request("/api/auth/logout", { method: "POST" });
+      window.location.replace("/login.html");
+    } catch (error) {
+      showToast(`Could not sign out: ${error.message}`);
+    }
+  });
   byId("rename-form").addEventListener("submit", saveRename);
   byId("designer-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -829,12 +1067,18 @@ function setupEvents() {
     applyAppearance(defaults);
     showToast("Appearance reset to default");
   });
-  for (const dialog of [recordDialog, designerDialog, byId("rename-dialog"), byId("hidden-items-dialog")]) {
+  for (const dialog of [recordDialog, designerDialog, byId("rename-dialog"), byId("hidden-items-dialog"), passwordDialog]) {
     dialog.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => dialog.close()));
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) dialog.close();
     });
   }
+  logoutDialog.addEventListener("click", (event) => {
+    if (event.target === logoutDialog) logoutDialog.close("cancel");
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) updateGreeting();
+  });
 }
 
 function initializeAppearance() {
@@ -849,4 +1093,4 @@ function initializeAppearance() {
 initializeAppearance();
 state.preferences = loadExplorerPreferences();
 setupEvents();
-loadTables();
+bootstrapWorkspace();

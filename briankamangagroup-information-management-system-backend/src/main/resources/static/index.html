@@ -14,9 +14,9 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="/" aria-label="Brian KAMANGA Group Information System home">
+      <a class="brand" href="/" aria-label="Brian Kamanga Group Information System home">
         <span class="brand-mark" id="brand-mark"><img id="brand-logo" alt=""><span id="brand-fallback">B</span></span>
-        <span class="brand-copy"><strong>BRIAN KAMANGA Group</strong><small>INFORMATION SYSTEM</small></span>
+        <span class="brand-copy"><strong>Brian Kamanga Group</strong><small>INFORMATION SYSTEM</small></span>
       </a>
 
       <div class="sidebar-label">WORKSPACE</div>
@@ -41,13 +41,19 @@
         <button class="nav-link manage-hidden-link" id="manage-hidden-open" type="button">
           <span class="nav-icon" aria-hidden="true">◉</span><span>Manage hidden items</span>
         </button>
+        <a class="nav-link manage-hidden-link hidden" id="manage-accounts-link" href="/admin.html">
+          <span class="nav-icon" aria-hidden="true">♙</span><span>Users &amp; roles</span>
+        </a>
+        <button class="nav-link manage-hidden-link" id="change-password-open" type="button">
+          <span class="nav-icon" aria-hidden="true">⌑</span><span>Change password</span>
+        </button>
         <button class="nav-link customize-link" id="open-designer" type="button">
           <span class="nav-icon" aria-hidden="true">✳</span> Customize workspace
         </button>
         <div class="sidebar-user">
           <span class="user-avatar">BK</span>
-          <span><strong>Workspace user</strong><small>Database manager</small></span>
-          <span class="user-menu" aria-hidden="true">•••</span>
+          <span><strong id="current-user-label">Workspace user</strong><small>Signed in</small></span>
+          <button class="user-menu" id="logout-button" type="button" aria-label="Sign out" title="Sign out">↪</button>
         </div>
       </div>
     </aside>
@@ -67,7 +73,7 @@
           <div class="welcome-row">
             <div>
               <p class="eyebrow"><span class="eyebrow-line"></span> YOUR DATA, IN ONE PLACE</p>
-              <h1>Good to see you<span class="heading-period">.</span></h1>
+              <h1><span id="greeting-text">Good to see you</span><span class="heading-period">.</span></h1>
               <p class="welcome-copy">A clear view of your connected data and the work happening across your tables.</p>
             </div>
             <button class="button button-outline" id="overview-designer" type="button"><span aria-hidden="true">✳</span> Personalize</button>
@@ -94,7 +100,8 @@
           </div>
 
           <div class="section-heading table-section-heading">
-            <div><h2>Your tables</h2><p>Choose a table to browse or manage its records.</p></div>
+            <div><h2 id="table-list-heading">Your tables</h2><p id="table-list-description">Choose a table to browse or manage its records.</p></div>
+            <button class="text-button hidden" id="show-all-groups" type="button">All groups</button>
             <button class="text-button" id="view-all-tables" type="button">View all <span aria-hidden="true">→</span></button>
           </div>
           <div id="table-cards" class="table-card-grid">
@@ -155,7 +162,7 @@
           </div>
         </section>
       </div>
-      <footer class="page-footer"><span>BK GROUP <span class="footer-dot">•</span> INFORMATION MANAGEMENT</span><span>Thoughtful tools for better work.</span></footer>
+      <footer class="page-footer"><span>BRIAN KAMANGA GROUP <span class="footer-dot">•</span> INFORMATION MANAGEMENT</span><span>Thoughtful tools for better work.</span></footer>
     </main>
   </div>
 
@@ -205,6 +212,34 @@
       <div id="hidden-items-list" class="hidden-items-list"></div>
       <div class="dialog-actions"><button class="button button-primary" type="button" data-close-dialog>Done</button></div>
     </div>
+  </dialog>
+
+  <dialog id="password-dialog" class="app-dialog">
+    <form id="password-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> ACCOUNT SECURITY</p><h2>Change password</h2></div><button class="dialog-close" type="button" data-close-dialog aria-label="Close">×</button></div>
+      <p class="dialog-description">Choose a unique password with at least 12 characters.</p>
+      <div class="form-fields">
+        <label class="field-control full-width"><span>Current password</span><input id="current-password" type="password" required autocomplete="current-password"></label>
+        <label class="field-control full-width"><span>New password</span><input id="new-password" type="password" required minlength="12" autocomplete="new-password"></label>
+        <label class="field-control full-width"><span>Confirm new password</span><input id="confirm-password" type="password" required minlength="12" autocomplete="new-password"></label>
+      </div>
+      <div id="password-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Update password</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="logout-confirm-dialog" class="app-dialog logout-dialog" aria-labelledby="logout-confirm-title" aria-describedby="logout-confirm-message">
+    <form class="logout-confirm-content" method="dialog">
+      <button class="dialog-close logout-dialog-close" type="submit" value="cancel" aria-label="Close sign-out confirmation">×</button>
+      <span class="logout-dialog-icon" aria-hidden="true">↪</span>
+      <p class="eyebrow">SECURE SESSION</p>
+      <h2 id="logout-confirm-title">Sign out of your account?</h2>
+      <p class="logout-dialog-message" id="logout-confirm-message">Are you sure you want to sign out? You can sign in again whenever you’re ready.</p>
+      <div class="dialog-actions logout-dialog-actions">
+        <button class="button button-outline" type="submit" value="cancel" autofocus>Stay signed in</button>
+        <button class="button button-danger" type="submit" value="sign-out">Sign out</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

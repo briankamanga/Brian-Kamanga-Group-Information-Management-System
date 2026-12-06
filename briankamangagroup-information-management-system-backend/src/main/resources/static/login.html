@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · BK Group</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/login.css">
+  <script src="/login.js" defer></script>
+</head>
+<body>
+  <main class="login-layout">
+    <section class="login-art" aria-label="BK Group workspace">
+      <a class="login-brand" href="/"><span class="login-brand-mark">B</span><span><strong>BK Group</strong><small>INFORMATION SYSTEM</small></span></a>
+      <div class="login-art-copy"><span class="login-eyebrow">YOUR DATA, IN ONE PLACE</span><h1>A clearer view<br>of your work.</h1><p>Sign in to your organization's information workspace.</p></div>
+      <div class="login-art-lines" aria-hidden="true"><span></span><span></span><span></span><i>✳</i></div>
+      <small class="login-art-footer">BK GROUP · INFORMATION MANAGEMENT</small>
+    </section>
+    <section class="login-panel">
+      <div class="login-form-wrap">
+        <p class="login-overline">WELCOME BACK</p>
+        <h2>Sign in to your workspace</h2>
+        <p class="login-intro">Enter your account details to continue.</p>
+        <form id="login-form">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" required autocomplete="username" autofocus>
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required autocomplete="current-password">
+          <div id="login-error" class="login-error" role="alert" hidden></div>
+          <button id="login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="login-help">Forgot your password? Contact your system administrator to reset it.</p>
+      </div>
+      <footer>Protected access · BK Group Information System</footer>
+    </section>
+  </main>
+</body>
+</html>

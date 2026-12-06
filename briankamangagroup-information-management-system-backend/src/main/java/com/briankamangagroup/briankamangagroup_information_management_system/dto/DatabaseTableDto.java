@@ -7,6 +7,7 @@ public record DatabaseTableDto(
         String schema,
         String name,
         boolean writable,
+        boolean activationSupported,
         List<String> primaryKeys,
         List<DatabaseColumnDto> columns) {
 }

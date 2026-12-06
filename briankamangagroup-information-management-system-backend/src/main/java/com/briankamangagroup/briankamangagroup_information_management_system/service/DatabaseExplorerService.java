@@ -120,11 +120,22 @@ public class DatabaseExplorerService {
         }
     }
 
-    public void createRecord(String tableId, Map<String, Object> values) {
+    public void createRecord(String tableId, Map<String, Object> values, String currentUser) {
         TableRef table = requireWritableTable(tableId);
         DatabaseTableDto definition = describe(table);
         Map<String, Integer> columnTypes = columnTypes(table);
         Map<ColumnRef, Object> insertValues = valuesFor(definition, values, true, columnTypes);
+        addAuditValue(insertValues, definition, columnTypes, "created_by", currentUser);
+        addAuditValue(insertValues, definition, columnTypes, "created_date", Timestamp.valueOf(LocalDateTime.now()));
+        definition.columns().stream()
+                .filter(column -> column.name().equalsIgnoreCase("is_active")
+                        && column.type().equalsIgnoreCase("bit")
+                        && !column.nullable()
+                        && !column.hasDefault()
+                        && !column.generated())
+                .findFirst()
+                .ifPresent(column -> insertValues.put(
+                        findColumn(definition, column.name(), columnTypes), true));
 
         String sql;
         Object[] parameters;
@@ -146,12 +157,18 @@ public class DatabaseExplorerService {
         jdbcTemplate.update(sql, parameters);
     }
 
-    public void updateRecord(String tableId, Map<String, Object> key, Map<String, Object> values) {
+    public void updateRecord(
+            String tableId,
+            Map<String, Object> key,
+            Map<String, Object> values,
+            String currentUser) {
         TableRef table = requireWritableTable(tableId);
         DatabaseTableDto definition = describe(table);
         Map<String, Integer> columnTypes = columnTypes(table);
         Map<ColumnRef, Object> keys = primaryKeyValues(definition, key, columnTypes);
         Map<ColumnRef, Object> updates = valuesFor(definition, values, false, columnTypes);
+        addAuditValue(updates, definition, columnTypes, "modified_by", currentUser);
+        addAuditValue(updates, definition, columnTypes, "modified_date", Timestamp.valueOf(LocalDateTime.now()));
         if (updates.isEmpty()) {
             throw badRequest("Provide at least one editable field");
         }
@@ -192,6 +209,46 @@ public class DatabaseExplorerService {
         }
     }
 
+    public void setRecordActive(
+            String tableId,
+            Map<String, Object> key,
+            boolean active,
+            String currentUser) {
+        TableRef table = requireWritableTable(tableId);
+        DatabaseTableDto definition = describe(table);
+        if (!definition.activationSupported()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This table must have an is_active BIT column and deactivated_by/deactivated_date fields to support activation actions");
+        }
+        Map<String, Integer> columnTypes = columnTypes(table);
+        Map<ColumnRef, Object> keys = primaryKeyValues(definition, key, columnTypes);
+        ColumnRef activeColumn = findColumn(definition, "is_active", columnTypes);
+        Map<ColumnRef, Object> auditValues = new LinkedHashMap<>();
+        addAuditValue(auditValues, definition, columnTypes, "deactivated_by", active ? null : currentUser);
+        addAuditValue(auditValues, definition, columnTypes, "deactivated_date",
+                active ? null : Timestamp.valueOf(LocalDateTime.now()));
+
+        String assignments = quote(activeColumn.name()) + " = ?"
+                + auditValues.keySet().stream()
+                .map(column -> ", " + quote(column.name()) + " = ?")
+                .collect(Collectors.joining());
+        String where = keys.keySet().stream()
+                .map(column -> quote(column.name()) + " = ?")
+                .collect(Collectors.joining(" AND "));
+        List<Object> parameters = new ArrayList<>();
+        parameters.add(active);
+        auditValues.forEach((column, value) -> parameters.add(convert(value, column.jdbcType())));
+        keys.forEach((column, value) -> parameters.add(convert(value, column.jdbcType())));
+
+        int changed = jdbcTemplate.update(
+                "UPDATE " + quote(table) + " SET " + assignments + " WHERE " + where,
+                parameters.toArray());
+        if (changed == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Record not found");
+        }
+    }
+
     private DatabaseTableDto describe(TableRef table) {
         try (Connection connection = dataSource.getConnection()) {
             return describeTable(connection.getMetaData(), connection.getCatalog(), table);
@@ -215,7 +272,7 @@ public class DatabaseExplorerService {
                 .map(Map.Entry::getKey)
                 .toList();
 
-        List<ColumnRef> columns = new ArrayList<>();
+        List<OrderedColumn> columns = new ArrayList<>();
         try (ResultSet result = metadata.getColumns(catalog, table.schema(), table.name(), "%")) {
             while (result.next()) {
                 String name = result.getString("COLUMN_NAME");
@@ -224,30 +281,47 @@ public class DatabaseExplorerService {
                         || "YES".equalsIgnoreCase(result.getString("IS_GENERATEDCOLUMN"))
                         || "timestamp".equalsIgnoreCase(typeName)
                         || "rowversion".equalsIgnoreCase(typeName);
-                columns.add(new ColumnRef(
-                        name,
-                        result.getInt("DATA_TYPE"),
-                        typeName,
-                        result.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
-                        generated,
-                        primaryKeyOrder.containsKey(name),
-                        result.getString("COLUMN_DEF") != null));
+                columns.add(new OrderedColumn(
+                        result.getInt("ORDINAL_POSITION"),
+                        new ColumnRef(
+                                name,
+                                result.getInt("DATA_TYPE"),
+                                typeName,
+                                result.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
+                                generated,
+                                primaryKeyOrder.containsKey(name),
+                                result.getString("COLUMN_DEF") != null)));
             }
         }
         List<DatabaseColumnDto> columnDtos = columns.stream()
+                .sorted(Comparator.comparingInt(OrderedColumn::ordinalPosition))
+                .map(OrderedColumn::column)
                 .map(column -> new DatabaseColumnDto(
-                        column.name(),
-                        column.typeName(),
-                        column.nullable(),
-                        column.generated(),
-                        column.primaryKey(),
-                        column.hasDefault()))
+                    column.name(),
+                    column.typeName(),
+                    column.nullable(),
+                    column.generated(),
+                    column.primaryKey(),
+                    column.hasDefault()))
                 .toList();
+        boolean hasActiveFlag = columns.stream()
+                .map(OrderedColumn::column)
+                .anyMatch(column -> column.name().equalsIgnoreCase("is_active")
+                        && (column.jdbcType() == Types.BIT || column.jdbcType() == Types.BOOLEAN));
+        Map<String, ColumnRef> columnsByName = columns.stream()
+                .map(OrderedColumn::column)
+                .collect(Collectors.toMap(
+                        column -> column.name().toLowerCase(Locale.ROOT),
+                        column -> column));
+        boolean hasDeactivationAudit = Set.of("deactivated_by", "deactivated_date").stream()
+                .map(columnsByName::get)
+                .allMatch(column -> column != null && column.nullable() && !column.generated());
         return new DatabaseTableDto(
                 table.id(),
                 table.schema(),
                 table.name(),
                 !primaryKeys.isEmpty(),
+                !primaryKeys.isEmpty() && hasActiveFlag && hasDeactivationAudit,
                 primaryKeys,
                 columnDtos);
     }
@@ -302,7 +376,7 @@ public class DatabaseExplorerService {
                     .filter(candidate -> candidate.name().equalsIgnoreCase(entry.getKey()))
                     .findFirst()
                     .orElseThrow(() -> badRequest("Unknown field: " + entry.getKey()));
-            if (column.generated() || (!insert && column.primaryKey())) {
+            if (column.generated() || (!insert && column.primaryKey()) || isManagedColumn(column.name())) {
                 throw badRequest("Field cannot be changed: " + column.name());
             }
             if (entry.getValue() == null && !column.nullable()) {
@@ -312,6 +386,25 @@ public class DatabaseExplorerService {
             permitted.put(ref, entry.getValue());
         }
         return permitted;
+    }
+
+    private void addAuditValue(
+            Map<ColumnRef, Object> values,
+            DatabaseTableDto definition,
+            Map<String, Integer> columnTypes,
+            String name,
+            Object value) {
+        definition.columns().stream()
+                .filter(column -> column.name().equalsIgnoreCase(name) && !column.generated())
+                .findFirst()
+                .ifPresent(column -> values.put(findColumn(definition, column.name(), columnTypes), value));
+    }
+
+    private boolean isManagedColumn(String name) {
+        return Set.of(
+                "created_by", "created_date", "modified_by", "modified_date",
+                "deactivated_by", "deactivated_date", "is_active")
+                .contains(name.toLowerCase(Locale.ROOT));
     }
 
     private Map<ColumnRef, Object> primaryKeyValues(
@@ -423,6 +516,9 @@ public class DatabaseExplorerService {
     }
 
     private record TableRef(String schema, String name, String id) {
+    }
+
+    private record OrderedColumn(int ordinalPosition, ColumnRef column) {
     }
 
     private record ColumnRef(
