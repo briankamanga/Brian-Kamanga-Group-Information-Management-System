@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Import local file · BK Group</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=20261208-2">
+  <link rel="stylesheet" href="/file-import.css?v=20261208-11">
+  <script src="/file-import.js?v=20261208-18" defer></script>
+</head>
+<body class="file-import-page">
+  <header class="import-topbar">
+    <a class="brand import-brand" href="/" data-workspace-return aria-label="Return to workspace">
+      <span class="brand-mark"><span>B</span></span>
+      <span class="brand-copy"><strong>Brian Kamanga Group</strong><small>INFORMATION SYSTEM</small></span>
+    </a>
+    <a class="button button-outline" href="/" data-workspace-return>← Back to workspace</a>
+  </header>
+
+  <main class="import-main">
+    <section class="import-heading">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-line"></span> LOCAL DATA WORKSPACE</p>
+        <h1>Open files as tables<span class="heading-period">.</span></h1>
+        <p class="welcome-copy">Select multiple Excel workbooks, CSV files, or delimited text files—or choose a folder and select which files to open. Review and edit the data, download updated workbooks, or synchronize rows with a database.</p>
+      </div>
+    </section>
+
+    <section class="import-source-card" aria-labelledby="file-source-heading">
+      <div class="import-card-heading">
+        <span class="import-step">01</span>
+        <div><h2 id="file-source-heading">Choose files from this device</h2><p>Select individual files or a folder. Files are uploaded temporarily for parsing and are not retained by the app.</p></div>
+      </div>
+      <div class="file-picker-row">
+        <label class="file-picker-control" for="local-file">
+          <span aria-hidden="true">⇧</span>
+          <span><strong id="selected-file-name">Choose Excel, CSV, or text files</strong><small>Maximum 10 MB each · .xlsx, .xls, .csv, .txt, .tsv</small></span>
+          <input id="local-file" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" multiple>
+        </label>
+        <input id="local-folder" class="visually-hidden" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" webkitdirectory directory multiple>
+        <button id="choose-folder" class="button button-outline" type="button">Choose folder</button>
+        <label id="delimiter-control" class="delimiter-control hidden">
+          <span>Text delimiter</span>
+          <select id="delimiter">
+            <option value=";">Semicolon ;</option>
+            <option value=",">Comma ,</option>
+            <option value="&#9;">Tab</option>
+            <option value="|">Pipe |</option>
+            <option value="custom">Other character…</option>
+          </select>
+        </label>
+        <label id="custom-delimiter-control" class="delimiter-control hidden">
+          <span>Delimiter character</span>
+          <input id="custom-delimiter" type="text" maxlength="1" autocomplete="off" placeholder="e.g. ^">
+        </label>
+        <button id="open-file" class="button button-primary" type="button" disabled>Open file <span aria-hidden="true">→</span></button>
+      </div>
+      <section id="file-selection-panel" class="file-selection-panel hidden" aria-label="Files to open">
+        <div class="file-selection-heading">
+          <div><strong id="file-selection-count">0 files selected</strong><span>Choose which supported files to add to the workspace.</span></div>
+          <div class="file-selection-actions">
+            <label><input id="select-all-files" type="checkbox" checked> Select all</label>
+            <button id="clear-file-selection" class="button button-outline" type="button">Clear list</button>
+          </div>
+        </div>
+        <div id="file-selection-list" class="file-selection-list"></div>
+        <p id="file-selection-note" class="file-selection-note hidden"></p>
+      </section>
+      <p class="file-table-note">For privacy, browsers do not disclose the selected file’s absolute local path. A relative path is recorded only when the browser provides one.</p>
+      <div id="import-alert" class="inline-alert hidden" role="alert"></div>
+    </section>
+
+    <section id="file-data-section" class="file-data-section hidden">
+      <div class="import-card-heading file-data-heading">
+        <span class="import-step">02</span>
+        <div><h2 id="workspace-file-title">File data</h2><p id="file-table-summary">Choose a worksheet or edit the imported rows.</p></div>
+      </div>
+      <div id="worksheet-list" class="worksheet-list" role="tablist" aria-label="Worksheets and tables"></div>
+      <div class="file-table-panel">
+        <div class="file-table-toolbar">
+          <div><h2 id="active-table-title">Worksheet</h2><p id="active-table-summary">0 rows · 0 columns</p></div>
+          <div class="file-table-actions">
+            <button id="add-file-row" class="button button-outline" type="button">＋ Add row</button>
+            <button id="download-workbook" class="button button-outline hidden" type="button">Download updated Excel</button>
+            <button id="save-worksheets" class="button button-outline hidden" type="button">Import worksheets…</button>
+            <button id="save-to-database" class="button button-primary" type="button">Save to database <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+        <label class="import-search"><span aria-hidden="true">⌕</span><input id="file-search" type="search" placeholder="Search this worksheet…" autocomplete="off"></label>
+        <div class="file-table-scroll">
+          <table class="data-table">
+            <thead id="file-table-head"></thead>
+            <tbody id="file-table-body"></tbody>
+          </table>
+        </div>
+        <div id="file-table-empty" class="file-table-empty hidden">No rows match this search.</div>
+        <div class="table-footer">
+          <span id="file-page-status">Showing 0 rows</span>
+          <div class="pagination-controls"><span id="file-page-number">Page 1</span><button class="page-button" id="file-previous-page" type="button" aria-label="Previous page">‹</button><button class="page-button" id="file-next-page" type="button" aria-label="Next page">›</button></div>
+        </div>
+        <p class="file-table-note">Edits are held in this browser session. Generated audit fields track creates, edits, and activation; the active state is included in the downloaded workbook. Database synchronization matches rows using selected key columns and adds missing source-file and audit columns.</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="file-row-dialog" class="app-dialog">
+    <form id="file-row-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> FILE DATA</p><h2 id="file-row-dialog-title">Add row</h2></div><button class="dialog-close" type="button" data-file-dialog-close aria-label="Close">×</button></div>
+      <div id="file-row-fields" class="form-fields"></div>
+      <div id="file-row-error" class="form-error hidden" role="alert"></div>
+      <div class="dialog-actions"><button class="button button-outline" type="button" data-file-dialog-close>Cancel</button><button class="button button-primary" type="submit">Save row</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="save-table-dialog" class="app-dialog database-sync-dialog">
+    <form id="save-table-form" method="dialog">
+      <div class="sync-dialog-header">
+        <div class="sync-dialog-heading">
+          <span class="sync-dialog-icon" aria-hidden="true">⇧</span>
+          <div><p class="eyebrow"><span class="eyebrow-line"></span> DATABASE SYNCHRONIZATION</p><h2 id="save-table-title">Import rows to the database</h2></div>
+        </div>
+        <button class="dialog-close" type="button" data-save-dialog-close aria-label="Close">×</button>
+      </div>
+      <div class="sync-dialog-content">
+        <p class="dialog-description" id="save-table-description">Choose an accessible database, schema, and table. New records are inserted, changed records are updated, and unchanged records are left alone.</p>
+        <div class="sync-dialog-steps" aria-label="Synchronization steps">
+          <span><b>1</b> Review data</span><i></i><span class="current"><b>2</b> Destination</span><i></i><span><b>3</b> Confirm sync</span>
+        </div>
+        <div class="database-target-card"><span class="database-target-icon" aria-hidden="true">◈</span><span class="database-target-copy"><strong>Configured SQL Server connection</strong><small>Choose the database where these records should be synchronized.</small></span><span class="connection-ready"><i></i> Ready</span></div>
+        <label class="text-control sync-database-field"><span>Target database</span><select id="target-database" required></select></label>
+        <div id="single-import-fields" class="single-import-fields">
+          <label class="text-control" id="target-schema-field"><span>Schema</span><select id="target-schema" required></select></label>
+          <label class="text-control hidden" id="target-new-schema-field"><span>New schema name</span><input id="target-new-schema" type="text" maxlength="128" autocomplete="off" disabled></label>
+          <label class="text-control" id="target-table-field"><span>Destination table</span><input id="target-table" type="text" maxlength="128" required autocomplete="off"></label>
+          <label class="text-control sync-key-field" id="target-key-columns-field">
+            <span>Match records using <small>Select one or more unique columns</small></span>
+            <select id="target-key-columns" multiple required aria-label="Match key columns"></select>
+          </label>
+        </div>
+        <div id="worksheet-import-options" class="worksheet-import-options hidden">
+          <div class="worksheet-import-heading">
+            <div><strong>Worksheets to synchronize</strong><span>Choose a destination and matching keys for each selected worksheet.</span></div>
+            <div class="worksheet-import-actions"><span id="worksheet-selection-count">0 selected</span><label><input id="select-all-worksheets" type="checkbox" checked> Select all</label></div>
+          </div>
+          <div id="worksheet-import-list" class="worksheet-import-list"></div>
+        </div>
+        <div id="save-table-error" class="form-error hidden" role="alert"></div>
+      </div>
+      <div class="sync-dialog-footer"><button class="button button-outline" type="button" data-save-dialog-close>Cancel</button><button id="confirm-save-table" class="button button-primary" type="button">Review and synchronize</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="sync-review-dialog" class="app-dialog sync-review-dialog">
+    <form method="dialog">
+      <div class="dialog-heading">
+        <div><p class="eyebrow"><span class="eyebrow-line"></span> IMPORT REVIEW</p><h2 id="sync-review-title">Database records not in this file</h2></div>
+        <button class="dialog-close" type="button" data-sync-review-cancel aria-label="Cancel import">×</button>
+      </div>
+      <p id="sync-review-summary" class="dialog-description"></p>
+      <div class="sync-review-table-scroll">
+        <table class="data-table"><thead id="sync-review-head"></thead><tbody id="sync-review-body"></tbody></table>
+      </div>
+      <div class="dialog-actions">
+        <button class="button button-outline" type="button" data-sync-review-cancel>Cancel import</button>
+        <button id="keep-missing-records" class="button button-outline" type="button">Keep records and add to workbook</button>
+        <button id="delete-missing-records" class="button button-danger" type="button">Delete these database records</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="action-confirm-dialog" class="app-dialog action-confirm-dialog" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-message">
+    <form method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> CONFIRM ACTION</p><h2 id="action-confirm-title">Confirm changes</h2></div><button class="dialog-close" type="submit" value="cancel" aria-label="Cancel confirmation">×</button></div>
+      <p class="dialog-description" id="action-confirm-message"></p>
+      <div class="dialog-actions"><button class="button button-outline" type="submit" value="cancel">Cancel</button><button id="action-confirm-accept" class="button button-primary" type="submit" value="confirm">Confirm</button></div>
+    </form>
+  </dialog>
+
+  <div id="import-toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

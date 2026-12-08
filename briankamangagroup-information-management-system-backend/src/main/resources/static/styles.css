@@ -101,7 +101,9 @@ button { cursor: pointer; }
 .crumb-separator { color: #c4c7d2; }
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
 .secure-label { font-size: 10px; color: #7e8398; display: flex; align-items: center; gap: 6px; }
-.secure-label span { color: #55b992; }
+.secure-label #database-status-icon { color: #55b992; }
+.secure-label.offline { color: #b44940; }
+.secure-label.offline #database-status-icon { color: #d3574c; }
 .icon-button { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: #788096; width: 34px; height: 34px; font-size: 16px; }
 .icon-button:hover { color: var(--accent); border-color: #d7d2fb; background: var(--accent-soft); }
 .top-avatar { width: 31px; height: 31px; font-size: 9px; }
@@ -122,6 +124,12 @@ h1 { margin-bottom: 8px; font-size: clamp(26px, 3vw, 33px); line-height: 1.2; le
 .button-light { background: #fff; color: #5146ca; padding: 11px 15px; }
 .button-light:hover { background: #f4f2ff; transform: translateY(-1px); }
 .button-quiet { color: #757b91; background: transparent; }
+.connection-recovery { margin: -7px 0 24px; padding: 14px 16px; border: 1px solid #f1d2cd; border-radius: 12px; background: #fff8f6; display: flex; align-items: center; gap: 12px; }
+.connection-recovery-icon { width: 29px; height: 29px; border-radius: 9px; display: grid; place-items: center; flex: 0 0 auto; background: #ffebe7; color: #c65a4e; font-weight: 700; }
+.connection-recovery-copy { min-width: 0; flex: 1; }
+.connection-recovery-copy strong { color: #754b47; font-size: 11px; }
+.connection-recovery-copy p { margin: 4px 0 0; color: #987b77; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.connection-recovery button:disabled { opacity: .65; cursor: wait; }
 
 .hero-panel { border-radius: 18px; min-height: 230px; padding: 30px 38px; position: relative; overflow: hidden; background: linear-gradient(100deg, #242648 2%, rgb(44 43 88 / 92%) 54%, rgb(58 56 113 / 72%)), var(--workspace-image, url("/images/workspace-cover.svg")) center / cover; color: #fff; box-shadow: 0 12px 30px rgb(35 37 78 / 13%); margin-bottom: 34px; }
 .hero-content { max-width: 470px; position: relative; z-index: 1; }
@@ -254,6 +262,9 @@ h1 { margin-bottom: 8px; font-size: clamp(26px, 3vw, 33px); line-height: 1.2; le
 .key-value { margin-top: 8px; padding: 10px; border-radius: 8px; background: #f7f8fb; color: #747a8e; font-size: 9px; }
 .form-error { margin-top: 13px; color: #b44940; background: #fff3f1; padding: 9px 10px; border-radius: 7px; font-size: 10px; }
 .dialog-actions { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
+.action-confirm-dialog { width: min(440px, calc(100vw - 28px)); }
+.action-confirm-dialog .dialog-description { margin-top: 12px; }
+.action-confirm-dialog button:focus-visible { outline: 3px solid rgb(100 87 220 / 30%); outline-offset: 3px; }
 .designer-dialog { width: min(560px, calc(100vw - 28px)); }
 .designer-section { padding: 14px 0; border-top: 1px solid var(--line); }
 .designer-section h3 { margin: 0 0 12px; font-size: 11px; }
@@ -328,6 +339,8 @@ h1 { margin-bottom: 8px; font-size: clamp(26px, 3vw, 33px); line-height: 1.2; le
   .refresh-button { flex: 0 0 33px; }
   .page-footer { padding: 0 16px 15px; font-size: 7px; }
   .configuration-card { padding: 24px 19px; margin: 12px auto; }
+  .connection-recovery { align-items: flex-start; flex-wrap: wrap; }
+  .connection-recovery button { margin-left: 41px; }
 }
 @media (max-width: 420px) {
   .breadcrumbs { gap: 6px; font-size: 9px; }

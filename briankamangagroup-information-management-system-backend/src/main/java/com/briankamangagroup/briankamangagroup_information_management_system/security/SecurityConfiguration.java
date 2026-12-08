@@ -79,10 +79,17 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(
                                 "/", "/index.html", "/login.html", "/styles.css", "/app.js",
+                                "/file-import.html", "/file-import.js", "/file-import.css",
                                 "/images/**", "/admin.html", "/admin.js", "/admin.css",
                                 "/api/auth/csrf", "/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/**").authenticated()
                         .requestMatchers("/api/admin/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/database/local-file/parse")
+                        .hasAuthority(PermissionCatalog.DATABASE_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/database/local-file/workbook")
+                        .hasAuthority(PermissionCatalog.DATABASE_READ)
+                        .requestMatchers(HttpMethod.POST, "/api/database/local-file/save")
+                        .hasAuthority(PermissionCatalog.DATABASE_CREATE)
                         .requestMatchers(HttpMethod.GET, "/api/**").hasAuthority(PermissionCatalog.DATABASE_READ)
                         .requestMatchers(HttpMethod.POST, "/api/**").hasAuthority(PermissionCatalog.DATABASE_CREATE)
                         .requestMatchers(HttpMethod.PUT, "/api/**").hasAuthority(PermissionCatalog.DATABASE_UPDATE)

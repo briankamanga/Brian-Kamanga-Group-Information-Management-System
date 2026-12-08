@@ -11,6 +11,8 @@ const state = {
   showAllTables: false,
   selectedSchema: null,
   recordCountRequestId: 0,
+  connectionAvailable: null,
+  connectionCheckPromise: null,
   renameTarget: null,
   currentUser: null,
   preferences: {
@@ -42,6 +44,25 @@ const recordDialog = byId("record-dialog");
 const designerDialog = byId("designer-dialog");
 const passwordDialog = byId("password-dialog");
 const logoutDialog = byId("logout-confirm-dialog");
+const actionConfirmDialog = byId("action-confirm-dialog");
+
+function confirmAction(title, message, confirmLabel = "Confirm", danger = false) {
+  byId("action-confirm-title").textContent = title;
+  byId("action-confirm-message").textContent = message;
+  const confirmButton = byId("action-confirm-accept");
+  confirmButton.textContent = confirmLabel;
+  confirmButton.classList.toggle("button-danger", danger);
+  confirmButton.classList.toggle("button-primary", !danger);
+  actionConfirmDialog.returnValue = "";
+  return new Promise((resolve) => {
+    actionConfirmDialog.addEventListener(
+      "close",
+      () => resolve(actionConfirmDialog.returnValue === "confirm"),
+      { once: true }
+    );
+    actionConfirmDialog.showModal();
+  });
+}
 
 function confirmSignOut() {
   return new Promise((resolve) => {
@@ -80,32 +101,65 @@ function showToast(message) {
   state.toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3000);
 }
 
+function setConnectionStatus(
+  connected,
+  label = connected ? "Connected" : "Connection unavailable",
+  showRecovery = !connected
+) {
+  state.connectionAvailable = connected;
+  byId("connection-label").textContent = label;
+  document.querySelector(".connection-dot").classList.toggle("online", connected);
+  byId("stat-status").textContent = connected ? "Connected" : "Offline";
+  byId("stat-status").classList.toggle("status-online", connected);
+  byId("database-topbar-label").classList.toggle("offline", !connected);
+  byId("database-topbar-text").textContent = connected ? "Connected database" : "Database unavailable";
+  byId("connection-recovery-title").textContent = connected
+    ? "Database responded, but workspace tables did not load"
+    : "Database connection unavailable";
+  byId("connection-recovery").classList.toggle("hidden", !showRecovery);
+  const reconnectButton = byId("reconnect-database");
+  if (!reconnectButton.disabled) reconnectButton.textContent = connected ? "Reload tables" : "Reconnect";
+}
+
 async function request(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
+  const { timeoutMs = 60_000, ...fetchOptions } = options;
   const headers = { "Content-Type": "application/json", ...options.headers };
   if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers["X-XSRF-TOKEN"]) {
     headers["X-XSRF-TOKEN"] = await getCsrfToken();
   }
-  const response = await fetch(path, {
-    ...options,
-    method,
-    headers
-  });
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    if ((response.headers.get("content-type") || "").includes("json")) {
-      const body = await response.json().catch(() => null);
-      message = body?.detail || body?.message || body?.error || message;
-    } else {
-      const text = await response.text().catch(() => "");
-      if (text && !/<(?:!doctype|html)\b/i.test(text)) message = text;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(path, {
+      ...fetchOptions,
+      method,
+      headers,
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      let message = `Request failed (${response.status})`;
+      if ((response.headers.get("content-type") || "").includes("json")) {
+        const body = await response.json().catch(() => null);
+        message = body?.detail || body?.message || body?.error || message;
+      } else {
+        const text = await response.text().catch(() => "");
+        if (text && !/<(?:!doctype|html)\b/i.test(text)) message = text;
+      }
+      const error = new Error(message);
+      error.status = response.status;
+      throw error;
     }
-    const error = new Error(message);
-    error.status = response.status;
+    if (response.status === 204 || response.status === 201) return null;
+    return response.json();
+  } catch (error) {
+    if (error.name === "AbortError") {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)} seconds.`);
+    }
     throw error;
+  } finally {
+    window.clearTimeout(timeout);
   }
-  if (response.status === 204 || response.status === 201) return null;
-  return response.json();
 }
 
 async function getCsrfToken() {
@@ -510,6 +564,10 @@ function renderTableCards() {
 async function updateOverviewRecordCount(tables) {
   const requestId = ++state.recordCountRequestId;
   const metric = byId("stat-records");
+  if (!state.connectionAvailable) {
+    metric.textContent = "—";
+    return;
+  }
   metric.textContent = "…";
   metric.removeAttribute("title");
   let total = 0;
@@ -542,8 +600,6 @@ function showOverview() {
   configurationView.classList.add("hidden");
   byId("stat-tables").textContent = String(visibleTables().length);
   byId("stat-records").textContent = "—";
-  byId("stat-status").textContent = "Connected";
-  byId("stat-status").classList.add("status-online");
   byId("breadcrumb-current").textContent = "Overview";
   renderTableCards();
   renderNavigation();
@@ -568,33 +624,53 @@ function showSchemaGroup(key) {
 }
 
 async function loadTables() {
-  try {
-    state.tables = await request("/api/database/tables");
-    byId("connection-label").textContent = "Connected";
-    document.querySelector(".connection-dot").classList.add("online");
-    renderNavigation();
-    renderTableCards();
-    if (state.tables.length === 0) {
-      overviewView.classList.add("hidden");
+  if (state.connectionCheckPromise) return state.connectionCheckPromise;
+  state.connectionCheckPromise = (async () => {
+    let connectionVerified = false;
+    try {
+      await request("/api/database/health", { timeoutMs: 10_000 });
+      connectionVerified = true;
+      setConnectionStatus(true);
+      state.tables = await request("/api/database/tables", { timeoutMs: 20_000 });
+      setConnectionStatus(true);
+      renderNavigation();
+      renderTableCards();
+      if (state.tables.length === 0) {
+        overviewView.classList.add("hidden");
+        tableView.classList.add("hidden");
+        configurationView.classList.remove("hidden");
+        byId("stat-tables").textContent = "0";
+        setConnectionStatus(true, "No tables enabled");
+        return true;
+      }
+      showOverview();
+      return true;
+    } catch (error) {
+      if (error.status === 401) {
+        window.location.replace("/login.html");
+        return false;
+      }
+      setConnectionStatus(
+        connectionVerified,
+        connectionVerified ? "Connected; tables unavailable" : "Connection unavailable",
+        true
+      );
+      byId("connection-recovery-message").textContent = connectionVerified
+        ? `The database responded, but its workspace tables could not be loaded. ${error.message}`
+        : `Could not reach the configured database. ${error.message}`;
+      byId("stat-tables").textContent = "—";
+      byId("stat-records").textContent = "—";
+      overviewView.classList.remove("hidden");
       tableView.classList.add("hidden");
-      configurationView.classList.remove("hidden");
-      byId("stat-tables").textContent = "0";
-      byId("stat-status").textContent = "Connected";
-      byId("stat-status").classList.add("status-online");
-      byId("connection-label").textContent = "No tables enabled";
-      return;
+      configurationView.classList.add("hidden");
+      showToast(error.message);
+      return false;
     }
-    showOverview();
-  } catch (error) {
-    byId("connection-label").textContent = "Connection unavailable";
-    document.querySelector(".connection-dot").classList.remove("online");
-    byId("stat-status").textContent = "Offline";
-    byId("stat-tables").textContent = "—";
-    byId("stat-records").textContent = "—";
-    overviewView.classList.add("hidden");
-    tableView.classList.add("hidden");
-    configurationView.classList.remove("hidden");
-    showToast(error.message);
+  })();
+  try {
+    return await state.connectionCheckPromise;
+  } finally {
+    state.connectionCheckPromise = null;
   }
 }
 
@@ -639,6 +715,11 @@ async function loadRecords() {
     alert.textContent = error.message;
     alert.classList.remove("hidden");
     byId("table-empty").classList.add("hidden");
+    if (!error.status || error.status >= 500 || error.message.startsWith("Request timed out")) {
+      setConnectionStatus(false);
+      byId("connection-recovery-message").textContent =
+        `The database stopped responding. Return to Overview and reconnect. ${error.message}`;
+    }
   }
 }
 
@@ -724,7 +805,12 @@ function renderRecords() {
 
 async function toggleRecordActive(record, active) {
   const action = active ? "activate" : "deactivate";
-  if (!active && !window.confirm(`Deactivate this ${tableLabel(state.table)} record?`)) return;
+  if (!await confirmAction(
+    `Confirm ${action}`,
+    `${active ? "Activate" : "Deactivate"} this record in ${tableLabel(state.table)}?`,
+    `${active ? "Activate" : "Deactivate"} record`,
+    !active
+  )) return;
   const params = new URLSearchParams({ table: state.table.id });
   try {
     await request(`/api/database/records/activation?${params}`, {
@@ -853,10 +939,19 @@ function recordKey(record) {
 }
 
 async function saveRecord(event) {
-  event.preventDefault();
+  event?.preventDefault();
+  if (!byId("record-form").reportValidity()) return;
   const values = collectFormValues();
   const params = new URLSearchParams({ table: state.table.id });
   const isEdit = state.mode === "edit";
+  if (!await confirmAction(
+    isEdit ? "Confirm record update" : "Confirm new record",
+    `${isEdit ? "Save changes to" : "Add a record to"} ${tableLabel(state.table)}?`,
+    isEdit ? "Save changes" : "Create record"
+  )) return;
+  const saveButton = byId("save-record");
+  saveButton.disabled = true;
+  saveButton.textContent = isEdit ? "Updating…" : "Creating…";
   try {
     if (isEdit) {
       await request(`/api/database/records?${params}`, {
@@ -872,12 +967,20 @@ async function saveRecord(event) {
   } catch (error) {
     byId("form-error").textContent = error.message;
     byId("form-error").classList.remove("hidden");
+  } finally {
+    saveButton.disabled = false;
+    saveButton.textContent = isEdit ? "Save changes" : "Create record";
   }
 }
 
 async function deleteRecord(record) {
   const key = recordKey(record);
-  if (!window.confirm(`Delete this record from ${tableLabel(state.table)}? This cannot be undone.`)) return;
+  if (!await confirmAction(
+    "Delete record?",
+    `Permanently delete this record from ${tableLabel(state.table)}? This cannot be undone.`,
+    "Delete record",
+    true
+  )) return;
   const params = new URLSearchParams({ table: state.table.id });
   try {
     await request(`/api/database/records?${params}`, {
@@ -920,7 +1023,7 @@ async function changePassword(event) {
 
 async function bootstrapWorkspace() {
   try {
-    state.currentUser = await request("/api/auth/me");
+    state.currentUser = await request("/api/auth/me", { timeoutMs: 20_000 });
     byId("current-user-label").textContent = state.currentUser.username;
     updateGreeting();
     window.setInterval(updateGreeting, 60_000);
@@ -936,6 +1039,15 @@ async function bootstrapWorkspace() {
       window.location.replace("/login.html");
       return;
     }
+    byId("connection-label").textContent = "Unavailable";
+    setConnectionStatus(false);
+    byId("connection-recovery-message").textContent =
+      `Could not check the configured database. ${error.message}`;
+    byId("stat-tables").textContent = "—";
+    byId("stat-records").textContent = "—";
+    overviewView.classList.remove("hidden");
+    tableView.classList.add("hidden");
+    configurationView.classList.add("hidden");
     showToast(`Could not load your account: ${error.message}`);
   }
 }
@@ -1001,11 +1113,15 @@ function openDesigner() {
 }
 
 function setupEvents() {
-  byId("nav-overview").addEventListener("click", showOverview);
-  byId("show-all-groups").addEventListener("click", () => {
+  byId("nav-overview").addEventListener("click", async () => {
+    showOverview();
+    await loadTables();
+  });
+  byId("show-all-groups").addEventListener("click", async () => {
     state.selectedSchema = null;
     state.showAllTables = false;
     showOverview();
+    await loadTables();
   });
   [byId("open-designer"), byId("top-customize"), byId("overview-designer")].forEach((button) => button.addEventListener("click", openDesigner));
   byId("browse-tables").addEventListener("click", () => {
@@ -1029,6 +1145,17 @@ function setupEvents() {
     if ((state.page + 1) * state.size < state.total) { state.page++; loadRecords(); }
   });
   byId("retry-connection").addEventListener("click", loadTables);
+  byId("reconnect-database").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Reconnecting…";
+    try {
+      if (await loadTables()) showToast("Database connection restored");
+    } finally {
+      button.disabled = false;
+      button.textContent = state.connectionAvailable ? "Reload tables" : "Reconnect";
+    }
+  });
   byId("manage-hidden-open").addEventListener("click", openHiddenItems);
   byId("change-password-open").addEventListener("click", () => {
     byId("password-error").classList.add("hidden");

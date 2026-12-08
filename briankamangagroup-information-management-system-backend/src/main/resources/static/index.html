@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=20261208-3">
+  <script src="/app.js?v=20261208-4" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -44,6 +44,9 @@
         <a class="nav-link manage-hidden-link hidden" id="manage-accounts-link" href="/admin.html">
           <span class="nav-icon" aria-hidden="true">♙</span><span>Users &amp; roles</span>
         </a>
+        <a class="nav-link manage-hidden-link" href="/file-import.html?v=20261208-13">
+          <span class="nav-icon" aria-hidden="true">⇧</span><span>Import local files</span>
+        </a>
         <button class="nav-link manage-hidden-link" id="change-password-open" type="button">
           <span class="nav-icon" aria-hidden="true">⌑</span><span>Change password</span>
         </button>
@@ -62,7 +65,7 @@
       <header class="topbar">
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-separator">/</span><strong id="breadcrumb-current">Overview</strong></div>
         <div class="topbar-actions">
-          <span class="secure-label"><span aria-hidden="true">◈</span> Connected database</span>
+          <span class="secure-label" id="database-topbar-label"><span id="database-status-icon" aria-hidden="true">◈</span><span id="database-topbar-text">Connected database</span></span>
           <button class="icon-button" id="top-customize" type="button" aria-label="Customize appearance" title="Customize appearance">⚙</button>
           <span class="top-avatar">BK</span>
         </div>
@@ -77,6 +80,15 @@
               <p class="welcome-copy">A clear view of your connected data and the work happening across your tables.</p>
             </div>
             <button class="button button-outline" id="overview-designer" type="button"><span aria-hidden="true">✳</span> Personalize</button>
+          </div>
+
+          <div id="connection-recovery" class="connection-recovery hidden" role="status" aria-live="polite">
+            <span class="connection-recovery-icon" aria-hidden="true">!</span>
+            <div class="connection-recovery-copy">
+              <strong id="connection-recovery-title">Database connection unavailable</strong>
+              <p id="connection-recovery-message">Check the configured connection and try again.</p>
+            </div>
+            <button class="button button-outline" id="reconnect-database" type="button">Reconnect</button>
           </div>
 
           <div class="hero-panel">
@@ -173,6 +185,14 @@
       <div id="record-fields" class="form-fields"></div>
       <div id="form-error" class="form-error hidden" role="alert"></div>
       <div class="dialog-actions"><button class="button button-outline" type="button" data-close-dialog>Cancel</button><button class="button button-primary" id="save-record" type="submit">Save record</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="action-confirm-dialog" class="app-dialog action-confirm-dialog" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-message">
+    <form method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> CONFIRM ACTION</p><h2 id="action-confirm-title">Confirm changes</h2></div><button class="dialog-close" type="submit" value="cancel" aria-label="Cancel confirmation">×</button></div>
+      <p class="dialog-description" id="action-confirm-message"></p>
+      <div class="dialog-actions"><button class="button button-outline" type="submit" value="cancel">Cancel</button><button id="action-confirm-accept" class="button button-primary" type="submit" value="confirm">Confirm</button></div>
     </form>
   </dialog>
 

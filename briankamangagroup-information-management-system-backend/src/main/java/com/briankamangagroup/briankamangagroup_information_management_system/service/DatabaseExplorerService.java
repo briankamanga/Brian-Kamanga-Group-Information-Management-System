@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import javax.sql.DataSource;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.briankamangagroup.briankamangagroup_information_management_system.dto.DatabaseColumnDto;
 import com.briankamangagroup.briankamangagroup_information_management_system.dto.DatabasePageDto;
 import com.briankamangagroup.briankamangagroup_information_management_system.dto.DatabaseTableDto;
+import com.briankamangagroup.briankamangagroup_information_management_system.entity.AppImportedTable;
+import com.briankamangagroup.briankamangagroup_information_management_system.repository.AppImportedTableRepository;
 
 @Service
 public class DatabaseExplorerService {
@@ -41,15 +44,19 @@ public class DatabaseExplorerService {
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbcTemplate;
+    private final AppImportedTableRepository importedTableRepository;
     private final Set<String> allowedTables;
     private final boolean allowAllTables;
 
+    @Autowired
     public DatabaseExplorerService(
             DataSource dataSource,
             JdbcTemplate jdbcTemplate,
-            @Value("${app.crud.allowed-tables:}") String configuredTables) {
+            @Value("${app.crud.allowed-tables:}") String configuredTables,
+            AppImportedTableRepository importedTableRepository) {
         this.dataSource = dataSource;
         this.jdbcTemplate = jdbcTemplate;
+        this.importedTableRepository = importedTableRepository;
         this.allowedTables = Arrays.stream(configuredTables.split(","))
                 .map(String::trim)
                 .filter(name -> !name.isEmpty() && !name.equals("*"))
@@ -60,25 +67,62 @@ public class DatabaseExplorerService {
                 .anyMatch("*"::equals);
     }
 
+    public DatabaseExplorerService(
+            DataSource dataSource,
+            JdbcTemplate jdbcTemplate,
+            String configuredTables) {
+        this(dataSource, jdbcTemplate, configuredTables, null);
+    }
+
+    public void checkConnection() {
+        try (Connection connection = dataSource.getConnection()) {
+            if (!connection.isValid(5)) {
+                throw new SQLException("The configured database connection is not valid");
+            }
+        } catch (SQLException exception) {
+            throw databaseError("Could not verify the configured database connection", exception);
+        }
+    }
+
     public List<DatabaseTableDto> listTables() {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData metadata = connection.getMetaData();
+            String currentCatalog = connection.getCatalog();
+            Set<String> importedTables = importedTableIds(currentCatalog);
             List<TableRef> tables = new ArrayList<>();
-            try (ResultSet result = metadata.getTables(connection.getCatalog(), null, "%", new String[]{"TABLE"})) {
+            try (ResultSet result = metadata.getTables(currentCatalog, null, "%", new String[]{"TABLE"})) {
                 while (result.next()) {
                     String schema = result.getString("TABLE_SCHEM");
                     String name = result.getString("TABLE_NAME");
                     String id = tableId(schema, name);
-                    if (isAllowed(id)) {
-                        tables.add(new TableRef(schema, name, id));
+                    if (isAllowed(id, qualifiedTableId(currentCatalog, schema, name), importedTables)) {
+                        tables.add(new TableRef(schema, name, id, null));
                     }
                 }
             }
 
+            if (importedTableRepository != null) {
+                for (AppImportedTable imported : importedTableRepository.findAll()) {
+                    String catalog = imported.getDatabaseName();
+                    if (catalog == null || catalog.equalsIgnoreCase(currentCatalog)) continue;
+                    String schema = imported.getSchemaName();
+                    String name = imported.getTableName();
+                    if (!catalog.equalsIgnoreCase(connection.getCatalog())) connection.setCatalog(catalog);
+                    if (tableExists(metadata, connection.getCatalog(), schema, name)) {
+                        tables.add(new TableRef(
+                                schema,
+                                name,
+                                qualifiedTableId(catalog, schema, name),
+                                catalog));
+                    }
+                }
+            }
             tables.sort(Comparator.comparing(TableRef::id, String.CASE_INSENSITIVE_ORDER));
             List<DatabaseTableDto> visibleTables = new ArrayList<>();
             for (TableRef table : tables) {
-                visibleTables.add(describeTable(metadata, connection.getCatalog(), table));
+                String catalog = table.catalog() == null ? currentCatalog : table.catalog();
+                if (!catalog.equalsIgnoreCase(connection.getCatalog())) connection.setCatalog(catalog);
+                visibleTables.add(describeTable(metadata, catalog, table));
             }
             return visibleTables;
         } catch (SQLException exception) {
@@ -225,9 +269,11 @@ public class DatabaseExplorerService {
         Map<ColumnRef, Object> keys = primaryKeyValues(definition, key, columnTypes);
         ColumnRef activeColumn = findColumn(definition, "is_active", columnTypes);
         Map<ColumnRef, Object> auditValues = new LinkedHashMap<>();
+        Timestamp changedAt = Timestamp.valueOf(LocalDateTime.now());
+        addAuditValue(auditValues, definition, columnTypes, "modified_by", currentUser);
+        addAuditValue(auditValues, definition, columnTypes, "modified_date", changedAt);
         addAuditValue(auditValues, definition, columnTypes, "deactivated_by", active ? null : currentUser);
-        addAuditValue(auditValues, definition, columnTypes, "deactivated_date",
-                active ? null : Timestamp.valueOf(LocalDateTime.now()));
+        addAuditValue(auditValues, definition, columnTypes, "deactivated_date", active ? null : changedAt);
 
         String assignments = quote(activeColumn.name()) + " = ?"
                 + auditValues.keySet().stream()
@@ -251,7 +297,11 @@ public class DatabaseExplorerService {
 
     private DatabaseTableDto describe(TableRef table) {
         try (Connection connection = dataSource.getConnection()) {
-            return describeTable(connection.getMetaData(), connection.getCatalog(), table);
+            if (table.catalog() != null && !table.catalog().equalsIgnoreCase(connection.getCatalog())) {
+                connection.setCatalog(table.catalog());
+            }
+            String catalog = connection.getCatalog();
+            return describeTable(connection.getMetaData(), catalog, table);
         } catch (SQLException exception) {
             throw databaseError("Could not read table metadata", exception);
         }
@@ -335,15 +385,33 @@ public class DatabaseExplorerService {
 
     private List<TableRef> listTableRefs() {
         try (Connection connection = dataSource.getConnection()) {
+            String currentCatalog = connection.getCatalog();
+            Set<String> importedTables = importedTableIds(currentCatalog);
             List<TableRef> tables = new ArrayList<>();
             try (ResultSet result = connection.getMetaData().getTables(
-                    connection.getCatalog(), null, "%", new String[]{"TABLE"})) {
+                    currentCatalog, null, "%", new String[]{"TABLE"})) {
                 while (result.next()) {
                     String schema = result.getString("TABLE_SCHEM");
                     String name = result.getString("TABLE_NAME");
                     String id = tableId(schema, name);
-                    if (isAllowed(id)) {
-                        tables.add(new TableRef(schema, name, id));
+                    if (isAllowed(id, qualifiedTableId(currentCatalog, schema, name), importedTables)) {
+                        tables.add(new TableRef(schema, name, id, null));
+                    }
+                }
+            }
+            if (importedTableRepository != null) {
+                for (AppImportedTable imported : importedTableRepository.findAll()) {
+                    String catalog = imported.getDatabaseName();
+                    if (catalog == null || catalog.equalsIgnoreCase(currentCatalog)) continue;
+                    String schema = imported.getSchemaName();
+                    String name = imported.getTableName();
+                    if (!catalog.equalsIgnoreCase(connection.getCatalog())) connection.setCatalog(catalog);
+                    if (tableExists(connection.getMetaData(), connection.getCatalog(), schema, name)) {
+                        tables.add(new TableRef(
+                                schema,
+                                name,
+                                qualifiedTableId(catalog, schema, name),
+                                catalog));
                     }
                 }
             }
@@ -451,11 +519,15 @@ public class DatabaseExplorerService {
 
     private Map<String, Integer> columnTypes(TableRef table) {
         Map<String, Integer> types = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        try (Connection connection = dataSource.getConnection();
-             ResultSet result = connection.getMetaData().getColumns(
-                     connection.getCatalog(), table.schema(), table.name(), "%")) {
+        try (Connection connection = dataSource.getConnection()) {
+            if (table.catalog() != null && !table.catalog().equalsIgnoreCase(connection.getCatalog())) {
+                connection.setCatalog(table.catalog());
+            }
+            try (ResultSet result = connection.getMetaData().getColumns(
+                    connection.getCatalog(), table.schema(), table.name(), "%")) {
             while (result.next()) {
                 types.put(result.getString("COLUMN_NAME"), result.getInt("DATA_TYPE"));
+            }
             }
         } catch (SQLException exception) {
             throw databaseError("Could not read column metadata", exception);
@@ -491,16 +563,49 @@ public class DatabaseExplorerService {
         }
     }
 
-    private boolean isAllowed(String id) {
-        return allowAllTables || allowedTables.contains(id.toLowerCase(Locale.ROOT));
+    private Set<String> importedTableIds(String currentCatalog) {
+        if (importedTableRepository == null) return Set.of();
+        return importedTableRepository.findAll().stream()
+                .map(table -> qualifiedTableId(
+                        table.getDatabaseName() == null ? currentCatalog : table.getDatabaseName(),
+                        table.getSchemaName(),
+                        table.getTableName()))
+                .map(id -> id.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+    }
+
+    private boolean isAllowed(String id, String qualifiedId, Set<String> importedTables) {
+        String normalizedId = id.toLowerCase(Locale.ROOT);
+        return allowAllTables
+                || allowedTables.contains(normalizedId)
+                || allowedTables.contains(qualifiedId.toLowerCase(Locale.ROOT))
+                || importedTables.contains(qualifiedId.toLowerCase(Locale.ROOT));
+    }
+
+    private boolean tableExists(DatabaseMetaData metadata, String catalog, String schema, String table)
+            throws SQLException {
+        try (ResultSet result = metadata.getTables(catalog, schema, "%", new String[]{"TABLE"})) {
+            while (result.next()) {
+                if (table.equalsIgnoreCase(result.getString("TABLE_NAME"))
+                        && schema.equalsIgnoreCase(result.getString("TABLE_SCHEM"))) return true;
+            }
+        }
+        return false;
     }
 
     private static String tableId(String schema, String name) {
         return schema == null || schema.isBlank() ? name : schema + "." + name;
     }
 
+    private static String qualifiedTableId(String catalog, String schema, String name) {
+        return catalog == null || catalog.isBlank()
+                ? tableId(schema, name)
+                : catalog + "." + tableId(schema, name);
+    }
+
     private String quote(TableRef table) {
-        return quote(table.schema()) + "." + quote(table.name());
+        String qualified = quote(table.schema()) + "." + quote(table.name());
+        return table.catalog() == null ? qualified : quote(table.catalog()) + "." + qualified;
     }
 
     private String quote(String identifier) {
@@ -515,7 +620,7 @@ public class DatabaseExplorerService {
         return new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, message, cause);
     }
 
-    private record TableRef(String schema, String name, String id) {
+    private record TableRef(String schema, String name, String id, String catalog) {
     }
 
     private record OrderedColumn(int ordinalPosition, ColumnRef column) {

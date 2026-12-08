@@ -63,8 +63,34 @@ populate matching `created_by`, `created_date`, `modified_by`, and
 for tables with a primary key, an `is_active` BIT field, and nullable
 `deactivated_by`/`deactivated_date` fields.
 
+### Open and import local files
+
+Choose **Import local files** in the workspace to open an Excel workbook, CSV,
+or delimited text file from the browser's local file picker. Each non-empty
+worksheet is shown as a table using its first row as the column headers. CSV
+uses a comma and its first row as headers; for `.txt` and `.tsv` files, specify
+the delimiter. Files are limited to 10 MB, 25,000 data rows, and 200 columns.
+The selected file is temporarily uploaded for parsing and the app does not
+retain the original file after the request.
+
+Add, edit, or delete rows in the temporary file workspace. For Excel files,
+choose **Download updated Excel** to create an updated copy; the original is
+never overwritten. CSV and delimited-text edits remain in the browser session.
+Select **Save to database** to choose an accessible database on the configured
+SQL Server connection, then enter or select a schema and table name. A missing
+schema and table are created. If the table already exists, rows are appended;
+columns missing from the database are added as nullable `NVARCHAR(MAX)`, while
+extra database columns and all existing rows are preserved. No existing columns
+or data are dropped. New tables get a generated row key so records can be
+managed in the database workspace. Imported tables are registered for this app
+and appear in the database workspace, including when `CRUD_ALLOWED_TABLES` is
+an explicit table list. The database login needs permission to view accessible
+databases and create/alter tables and insert data. Imports are not enabled for
+SharePoint, OneDrive, or OneLake in this local-file phase.
+
 The backend's existing Hibernate `ddl-auto=update` setting creates the new
-security tables and may also update mapped database tables on startup. Review
-and back up the database before deploying. Keep production behind HTTPS and a
-trusted network boundary; set `SESSION_COOKIE_SECURE=true` in that environment.
-Rotate any credentials that have been shared or stored in source history.
+security and imported-table registry tables and may also update mapped database
+tables on startup. Review and back up the database before deploying. Keep
+production behind HTTPS and a trusted network boundary; set
+`SESSION_COOKIE_SECURE=true` in that environment. Rotate any credentials that
+have been shared or stored in source history.
